@@ -33,6 +33,21 @@ locals {
   # google_service_account.docker_writer.member) porque el módulo usa for_each
   # sobre writer_members, que no admite valores desconocidos hasta el apply.
   docker_writer_member = "serviceAccount:${var.docker_writer_account_id}@${var.project_id}.iam.gserviceaccount.com"
+
+  # projects/<n>/locations/global/workloadIdentityPools/<pool> (sin /providers/...)
+  workload_identity_pool = regex("^(.+)/providers/[^/]+$", var.workload_identity_provider)[0]
+}
+
+# Permite que los repositorios de GitHub indicados (vía OIDC, sin claves) actúen
+# como la service account docker_writer. El pool y el provider los crea
+# scripts/bootstrap.sh; el provider solo restringe por owner, y la restricción
+# por repositorio se hace aquí.
+resource "google_service_account_iam_member" "docker_writer_github" {
+  for_each = toset(var.docker_writer_github_repos)
+
+  service_account_id = google_service_account.docker_writer.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principalSet://iam.googleapis.com/${local.workload_identity_pool}/attribute.repository/${each.value}"
 }
 
 module "docker_registry" {

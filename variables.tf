@@ -27,6 +27,22 @@ variable "docker_writer_account_id" {
   default     = "docker-images-writer"
 }
 
+variable "workload_identity_provider" {
+  description = "Nombre completo del Workload Identity Provider de GitHub (projects/<n>/locations/global/workloadIdentityPools/<pool>/providers/<provider>). Se usa para derivar el pool."
+  type        = string
+
+  validation {
+    condition     = can(regex("^projects/[^/]+/locations/global/workloadIdentityPools/[^/]+/providers/[^/]+$", var.workload_identity_provider))
+    error_message = "Debe tener el formato projects/<n>/locations/global/workloadIdentityPools/<pool>/providers/<provider>."
+  }
+}
+
+variable "docker_writer_github_repos" {
+  description = "Repositorios de GitHub (owner/repo) que pueden actuar como la service account docker_writer vía Workload Identity."
+  type        = list(string)
+  default     = ["hipaor01/codigo-pruebas"]
+}
+
 variable "writer_members" {
   description = "Miembros con permiso de escritura en el registry."
   type        = list(string)

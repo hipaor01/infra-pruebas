@@ -18,6 +18,7 @@ set -euo pipefail
 : "${PROJECT_ID:?Define PROJECT_ID, p. ej. PROJECT_ID=mi-proyecto $0}"
 REGION="${REGION:-europe-west1}"
 GITHUB_REPO="${GITHUB_REPO:-hipaor01/infra-pruebas}"
+GITHUB_OWNER="${GITHUB_REPO%%/*}"
 STATE_BUCKET="${STATE_BUCKET:-${PROJECT_ID}-tfstate}"
 SA_NAME="${SA_NAME:-terraform-pipeline}"
 POOL_ID="${POOL_ID:-github-pool}"
@@ -102,7 +103,10 @@ if ! gcloud iam workload-identity-pools describe "$POOL_ID" \
     --display-name "GitHub Actions"
 fi
 
-log "Workload Identity Provider: ${PROVIDER_ID} (restringido a ${GITHUB_REPO})"
+log "Workload Identity Provider: ${PROVIDER_ID} (restringido al owner ${GITHUB_OWNER})"
+# El provider solo restringe por owner; la restricción por repositorio se hace en
+# cada binding de IAM (aquí para la SA del pipeline, en Terraform para el resto).
+PROVIDER_CONDITION="assertion.repository_owner == '${GITHUB_OWNER}'"
 if ! gcloud iam workload-identity-pools providers describe "$PROVIDER_ID" \
   --project "$PROJECT_ID" --location global \
   --workload-identity-pool "$POOL_ID" >/dev/null 2>&1; then
@@ -112,7 +116,13 @@ if ! gcloud iam workload-identity-pools providers describe "$PROVIDER_ID" \
     --display-name "GitHub" \
     --issuer-uri "https://token.actions.githubusercontent.com" \
     --attribute-mapping "google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
-    --attribute-condition "assertion.repository == '${GITHUB_REPO}'"
+    --attribute-condition "$PROVIDER_CONDITION"
+else
+  # Idempotencia: actualiza providers creados con la condición antigua (por repo).
+  gcloud iam workload-identity-pools providers update-oidc "$PROVIDER_ID" \
+    --project "$PROJECT_ID" --location global \
+    --workload-identity-pool "$POOL_ID" \
+    --attribute-condition "$PROVIDER_CONDITION"
 fi
 
 log "Permitir que ${GITHUB_REPO} actúe como la service account"
