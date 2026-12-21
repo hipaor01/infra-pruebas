@@ -20,6 +20,21 @@ provider "google" {
   region  = var.region
 }
 
+# Service account con permiso de escritura (push) solo sobre el repositorio Docker.
+# No se crean claves JSON: se usa por impersonación / Workload Identity.
+resource "google_service_account" "docker_writer" {
+  project      = var.project_id
+  account_id   = var.docker_writer_account_id
+  display_name = "Escritura en Artifact Registry (${var.repository_id})"
+}
+
+locals {
+  # Se construye con valores conocidos en el plan (y no con
+  # google_service_account.docker_writer.member) porque el módulo usa for_each
+  # sobre writer_members, que no admite valores desconocidos hasta el apply.
+  docker_writer_member = "serviceAccount:${var.docker_writer_account_id}@${var.project_id}.iam.gserviceaccount.com"
+}
+
 module "docker_registry" {
   source = "./modules/artifact-registry"
 
@@ -29,6 +44,9 @@ module "docker_registry" {
   description   = "Repositorio de imágenes Docker"
   labels        = var.labels
 
-  writer_members = var.writer_members
+  writer_members = concat(var.writer_members, [local.docker_writer_member])
   reader_members = var.reader_members
+
+  # El binding de IAM requiere que la service account ya exista.
+  depends_on = [google_service_account.docker_writer]
 }

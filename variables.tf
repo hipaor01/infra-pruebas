@@ -21,6 +21,12 @@ variable "labels" {
   default     = {}
 }
 
+variable "docker_writer_account_id" {
+  description = "account_id de la service account con permiso de escritura en el registry (6-30 caracteres)."
+  type        = string
+  default     = "docker-images-writer"
+}
+
 variable "writer_members" {
   description = "Miembros con permiso de escritura en el registry."
   type        = list(string)
