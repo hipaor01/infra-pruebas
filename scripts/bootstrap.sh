@@ -110,6 +110,12 @@ retry gcloud projects add-iam-policy-binding "$PROJECT_ID" \
   --member "serviceAccount:${SA_EMAIL}" \
   --role roles/iam.serviceAccountUser \
   --condition=None >/dev/null
+# Necesario para que Terraform cree la VPC, la subred y el peering
+# (compute.networks.*, compute.subnetworks.*, compute.networks.addPeering).
+retry gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+  --member "serviceAccount:${SA_EMAIL}" \
+  --role roles/compute.networkAdmin \
+  --condition=None >/dev/null
 
 log "Workload Identity Pool: ${POOL_ID}"
 if ! gcloud iam workload-identity-pools describe "$POOL_ID" \
