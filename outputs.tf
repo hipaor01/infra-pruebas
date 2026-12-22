@@ -17,3 +17,13 @@ output "cloud_run_prueba_runtime_service_account_email" {
   description = "Email de la service account de ejecución del Cloud Run Job."
   value       = google_service_account.cloud_run_prueba_runtime.email
 }
+
+output "vpc_network_self_link" {
+  description = "Self link de la VPC; úsalo como peer_network en el Terraform del proyecto de la BD."
+  value       = module.vpc.network_self_link
+}
+
+output "vpc_subnet_cidr" {
+  description = "CIDR de la subred del Cloud Run; úsalo como origen en el firewall del proyecto de la BD."
+  value       = var.vpc_subnet_cidr
+}

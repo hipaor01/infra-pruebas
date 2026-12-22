@@ -108,3 +108,31 @@ variable "cloud_scheduler_prueba_paused" {
   type        = bool
   default     = false
 }
+
+variable "vpc_name" {
+  description = "Nombre de la VPC custom que usará el Cloud Run (Direct VPC egress)."
+  type        = string
+  default     = "pruebas-vpc"
+}
+
+variable "vpc_subnet_name" {
+  description = "Nombre de la subred de la VPC."
+  type        = string
+  default     = "pruebas-subnet"
+}
+
+variable "vpc_subnet_cidr" {
+  description = "CIDR de la subred. No debe solapar con el de la VPC del proyecto de la BD."
+  type        = string
+  default     = "10.10.0.0/24"
+}
+
+variable "vpc_peer_networks" {
+  description = "Peerings de la VPC: nombre del peering => { peer_network = \"projects/<proyecto>/global/networks/<red>\" }. Vacío hasta que exista la VPC del otro proyecto."
+  type = map(object({
+    peer_network         = string
+    export_custom_routes = optional(bool, false)
+    import_custom_routes = optional(bool, false)
+  }))
+  default = {}
+}

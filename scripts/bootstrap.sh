@@ -100,6 +100,11 @@ retry gcloud projects add-iam-policy-binding "$PROJECT_ID" \
   --member "serviceAccount:${SA_EMAIL}" \
   --role roles/run.admin \
   --condition=None >/dev/null
+# Necesario para que Terraform cree Cloud Scheduler jobs (cloudscheduler.jobs.create).
+retry gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+  --member "serviceAccount:${SA_EMAIL}" \
+  --role roles/cloudscheduler.admin \
+  --condition=None >/dev/null
 # Necesario para asignar una service account de ejecución al job (iam.serviceAccounts.actAs).
 retry gcloud projects add-iam-policy-binding "$PROJECT_ID" \
   --member "serviceAccount:${SA_EMAIL}" \

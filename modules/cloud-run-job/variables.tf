@@ -87,6 +87,29 @@ variable "secret_env_vars" {
   default = {}
 }
 
+variable "vpc_access" {
+  description = <<-EOT
+    Direct VPC egress: conecta el job a una subred de una VPC para alcanzar IPs privadas.
+    null = sin VPC (red gestionada por Google). La subred debe tener IPs libres suficientes
+    (recomendado /26 o mayor). Si la subred está en otro proyecto (Shared VPC), indica
+    su ruta completa en "subnetwork" y "network".
+    - egress: PRIVATE_RANGES_ONLY (solo rangos privados por la VPC) o ALL_TRAFFIC.
+    - network_tags: etiquetas de red para las reglas de firewall.
+  EOT
+  type = object({
+    network      = optional(string)
+    subnetwork   = string
+    egress       = optional(string, "PRIVATE_RANGES_ONLY")
+    network_tags = optional(list(string), [])
+  })
+  default = null
+
+  validation {
+    condition     = var.vpc_access == null ? true : contains(["PRIVATE_RANGES_ONLY", "ALL_TRAFFIC"], var.vpc_access.egress)
+    error_message = "vpc_access.egress debe ser PRIVATE_RANGES_ONLY o ALL_TRAFFIC."
+  }
+}
+
 variable "invoker_members" {
   description = "Miembros con rol run.invoker sobre el job (p. ej. la SA de Cloud Scheduler)."
   type        = list(string)

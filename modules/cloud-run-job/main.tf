@@ -21,6 +21,19 @@ resource "google_cloud_run_v2_job" "this" {
       max_retries     = var.max_retries
       timeout         = "${var.timeout_seconds}s"
 
+      dynamic "vpc_access" {
+        for_each = var.vpc_access == null ? [] : [var.vpc_access]
+        content {
+          egress = vpc_access.value.egress
+
+          network_interfaces {
+            network    = vpc_access.value.network
+            subnetwork = vpc_access.value.subnetwork
+            tags       = vpc_access.value.network_tags
+          }
+        }
+      }
+
       containers {
         image   = var.image
         command = length(var.command) > 0 ? var.command : null

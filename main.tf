@@ -83,6 +83,20 @@ module "docker_registry" {
   depends_on = [google_service_account.ci_deployer]
 }
 
+# VPC custom (no la default) para que el Cloud Run alcance por IP privada
+# recursos de otros proyectos vía peering. El otro extremo del peering se crea
+# en el Terraform del proyecto de la BD.
+module "vpc" {
+  source = "./modules/vpc-network"
+
+  project_id  = var.project_id
+  region      = var.region
+  name        = var.vpc_name
+  subnet_name = var.vpc_subnet_name
+  subnet_cidr = var.vpc_subnet_cidr
+  peerings    = var.vpc_peer_networks
+}
+
 # Service account con la que se ejecuta el Cloud Run Job. Es distinta de
 # ci_deployer (identidad de CI) a propósito: sin permisos propios más allá de
 # los que se le concedan explícitamente. Quien lance el job (p. ej. Cloud
