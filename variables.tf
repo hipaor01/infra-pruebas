@@ -128,11 +128,15 @@ variable "vpc_subnet_cidr" {
 }
 
 variable "vpc_peer_networks" {
-  description = "Peerings de la VPC: nombre del peering => { peer_network = \"projects/<proyecto>/global/networks/<red>\" }. Vacío hasta que exista la VPC del otro proyecto."
+  description = "Peerings de la VPC: nombre del peering => { peer_network = \"projects/<proyecto>/global/networks/<red>\" }. Por defecto, la VPC bd-vpc del proyecto de la BD."
   type = map(object({
     peer_network         = string
     export_custom_routes = optional(bool, false)
     import_custom_routes = optional(bool, false)
   }))
-  default = {}
+  default = {
+    "bd-vpc" = {
+      peer_network = "https://www.googleapis.com/compute/v1/projects/ardent-strength-518511-f5/global/networks/bd-vpc"
+    }
+  }
 }
