@@ -93,6 +93,12 @@ variable "invoker_members" {
   default     = []
 }
 
+variable "developer_members" {
+  description = "Miembros con rol run.developer sobre el job (pueden actualizarlo, p. ej. la SA del CI que despliega)."
+  type        = list(string)
+  default     = []
+}
+
 variable "deletion_protection" {
   description = "Protege el job frente a borrados accidentales con terraform destroy."
   type        = bool

@@ -20,32 +20,46 @@ provider "google" {
   region  = var.region
 }
 
-# Service account con permiso de escritura (push) solo sobre el repositorio Docker.
+# Service account de CI/CD del repositorio de la aplicación: publica imágenes en
+# el repositorio Docker y despliega el Cloud Run Job (ver permisos más abajo).
 # No se crean claves JSON: se usa por impersonación / Workload Identity.
-resource "google_service_account" "docker_writer" {
+# El account_id conserva el valor histórico (docker-images-writer) para no
+# recrear la service account ni romper la configuración del repo de la aplicación.
+resource "google_service_account" "ci_deployer" {
   project      = var.project_id
-  account_id   = var.docker_writer_account_id
-  display_name = "Escritura en Artifact Registry (${var.repository_id})"
+  account_id   = var.ci_deployer_account_id
+  display_name = "CI/CD: push a Artifact Registry (${var.repository_id}) y despliegue de Cloud Run"
+}
+
+# Renombrado de docker_writer a ci_deployer: no recrea ningún recurso.
+moved {
+  from = google_service_account.docker_writer
+  to   = google_service_account.ci_deployer
+}
+
+moved {
+  from = google_service_account_iam_member.docker_writer_github
+  to   = google_service_account_iam_member.ci_deployer_github
 }
 
 locals {
   # Se construye con valores conocidos en el plan (y no con
-  # google_service_account.docker_writer.member) porque el módulo usa for_each
+  # google_service_account.ci_deployer.member) porque el módulo usa for_each
   # sobre writer_members, que no admite valores desconocidos hasta el apply.
-  docker_writer_member = "serviceAccount:${var.docker_writer_account_id}@${var.project_id}.iam.gserviceaccount.com"
+  ci_deployer_member = "serviceAccount:${var.ci_deployer_account_id}@${var.project_id}.iam.gserviceaccount.com"
 
   # projects/<n>/locations/global/workloadIdentityPools/<pool> (sin /providers/...)
   workload_identity_pool = regex("^(.+)/providers/[^/]+$", var.workload_identity_provider)[0]
 }
 
 # Permite que los repositorios de GitHub indicados (vía OIDC, sin claves) actúen
-# como la service account docker_writer. El pool y el provider los crea
+# como la service account ci_deployer. El pool y el provider los crea
 # scripts/bootstrap.sh; el provider solo restringe por owner, y la restricción
 # por repositorio se hace aquí.
-resource "google_service_account_iam_member" "docker_writer_github" {
-  for_each = toset(var.docker_writer_github_repos)
+resource "google_service_account_iam_member" "ci_deployer_github" {
+  for_each = toset(var.ci_deployer_github_repos)
 
-  service_account_id = google_service_account.docker_writer.name
+  service_account_id = google_service_account.ci_deployer.name
   role               = "roles/iam.workloadIdentityUser"
   member             = "principalSet://iam.googleapis.com/${local.workload_identity_pool}/attribute.repository/${each.value}"
 }
@@ -59,15 +73,15 @@ module "docker_registry" {
   description   = "Repositorio de imágenes Docker"
   labels        = var.labels
 
-  writer_members = concat(var.writer_members, [local.docker_writer_member])
+  writer_members = concat(var.writer_members, [local.ci_deployer_member])
   reader_members = var.reader_members
 
   # El binding de IAM requiere que la service account ya exista.
-  depends_on = [google_service_account.docker_writer]
+  depends_on = [google_service_account.ci_deployer]
 }
 
 # Service account con la que se ejecuta el Cloud Run Job. Es distinta de
-# docker_writer (identidad de CI) a propósito: sin permisos propios más allá de
+# ci_deployer (identidad de CI) a propósito: sin permisos propios más allá de
 # los que se le concedan explícitamente. Quien lance el job (p. ej. Cloud
 # Scheduler) usará otra identidad, vía cloud_run_prueba_invoker_members.
 resource "google_service_account" "cloud_run_prueba_runtime" {
@@ -87,4 +101,15 @@ module "cloud_run_prueba" {
   labels                = var.labels
 
   invoker_members = var.cloud_run_prueba_invoker_members
+
+  # El pipeline de la aplicación actualiza la imagen y el entorno del job.
+  developer_members = [local.ci_deployer_member]
+}
+
+# Para actualizar el job, ci_deployer debe poder "actuar como" la SA de ejecución.
+# Se limita a esa SA concreta, no a todo el proyecto.
+resource "google_service_account_iam_member" "ci_deployer_acts_as_runtime" {
+  service_account_id = google_service_account.cloud_run_prueba_runtime.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = local.ci_deployer_member
 }

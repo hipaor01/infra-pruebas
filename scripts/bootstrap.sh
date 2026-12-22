@@ -94,6 +94,17 @@ retry gcloud projects add-iam-policy-binding "$PROJECT_ID" \
   --member "serviceAccount:${SA_EMAIL}" \
   --role roles/serviceusage.serviceUsageAdmin \
   --condition=None >/dev/null
+# Necesario para que Terraform cree Cloud Run Jobs y su IAM (run.jobs.create,
+# run.jobs.setIamPolicy).
+retry gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+  --member "serviceAccount:${SA_EMAIL}" \
+  --role roles/run.admin \
+  --condition=None >/dev/null
+# Necesario para asignar una service account de ejecución al job (iam.serviceAccounts.actAs).
+retry gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+  --member "serviceAccount:${SA_EMAIL}" \
+  --role roles/iam.serviceAccountUser \
+  --condition=None >/dev/null
 
 log "Workload Identity Pool: ${POOL_ID}"
 if ! gcloud iam workload-identity-pools describe "$POOL_ID" \

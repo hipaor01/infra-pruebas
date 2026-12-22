@@ -1,6 +1,6 @@
-output "docker_writer_service_account_email" {
-  description = "Email de la service account con permiso de escritura en el registry."
-  value       = google_service_account.docker_writer.email
+output "ci_deployer_service_account_email" {
+  description = "Email de la service account de CI/CD (push al registry y despliegue del job)."
+  value       = google_service_account.ci_deployer.email
 }
 
 output "docker_repository_url" {

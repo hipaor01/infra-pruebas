@@ -57,6 +57,19 @@ resource "google_cloud_run_v2_job" "this" {
     }
   }
 
+  # La imagen y las variables de entorno las despliega el pipeline de la
+  # aplicación (gcloud run jobs update); Terraform solo las fija al crear el job
+  # y no las revierte en applies posteriores. client/client_version los rellena
+  # gcloud en cada despliegue.
+  lifecycle {
+    ignore_changes = [
+      template[0].template[0].containers[0].image,
+      template[0].template[0].containers[0].env,
+      client,
+      client_version,
+    ]
+  }
+
   depends_on = [google_project_service.run]
 }
 
@@ -67,5 +80,15 @@ resource "google_cloud_run_v2_job_iam_member" "invokers" {
   location = google_cloud_run_v2_job.this.location
   name     = google_cloud_run_v2_job.this.name
   role     = "roles/run.invoker"
+  member   = each.value
+}
+
+resource "google_cloud_run_v2_job_iam_member" "developers" {
+  for_each = toset(var.developer_members)
+
+  project  = var.project_id
+  location = google_cloud_run_v2_job.this.location
+  name     = google_cloud_run_v2_job.this.name
+  role     = "roles/run.developer"
   member   = each.value
 }

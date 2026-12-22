@@ -21,8 +21,8 @@ variable "labels" {
   default     = {}
 }
 
-variable "docker_writer_account_id" {
-  description = "account_id de la service account con permiso de escritura en el registry (6-30 caracteres)."
+variable "ci_deployer_account_id" {
+  description = "account_id de la service account de CI/CD: push al registry y despliegue del Cloud Run Job (6-30 caracteres)."
   type        = string
   default     = "docker-images-writer"
 }
@@ -37,8 +37,8 @@ variable "workload_identity_provider" {
   }
 }
 
-variable "docker_writer_github_repos" {
-  description = "Repositorios de GitHub (owner/repo) que pueden actuar como la service account docker_writer vía Workload Identity."
+variable "ci_deployer_github_repos" {
+  description = "Repositorios de GitHub (owner/repo) que pueden actuar como la service account ci_deployer vía Workload Identity."
   type        = list(string)
   default     = ["hipaor01/codigo-pruebas"]
 }
@@ -68,7 +68,7 @@ variable "cloud_run_prueba_image_name" {
 }
 
 variable "cloud_run_prueba_image_tag" {
-  description = "Tag de la imagen que ejecuta el job."
+  description = "Tag de la imagen con la que se CREA el job. Después lo gestiona el pipeline de la aplicación; Terraform ignora cambios posteriores de la imagen."
   type        = string
   default     = "70f2fa7e03ec75a40b28c031b5d20ca2aa0e564c"
 }
