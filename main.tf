@@ -48,6 +48,9 @@ locals {
   # sobre writer_members, que no admite valores desconocidos hasta el apply.
   ci_deployer_member = "serviceAccount:${var.ci_deployer_account_id}@${var.project_id}.iam.gserviceaccount.com"
 
+  # Idem para la SA del scheduler (se usa en invoker_members, que es for_each).
+  cloud_scheduler_prueba_member = "serviceAccount:${var.cloud_scheduler_prueba_account_id}@${var.project_id}.iam.gserviceaccount.com"
+
   # projects/<n>/locations/global/workloadIdentityPools/<pool> (sin /providers/...)
   workload_identity_pool = regex("^(.+)/providers/[^/]+$", var.workload_identity_provider)[0]
 }
@@ -100,10 +103,34 @@ module "cloud_run_prueba" {
   service_account_email = google_service_account.cloud_run_prueba_runtime.email
   labels                = var.labels
 
-  invoker_members = var.cloud_run_prueba_invoker_members
+  invoker_members = concat(var.cloud_run_prueba_invoker_members, [local.cloud_scheduler_prueba_member])
 
   # El pipeline de la aplicación actualiza la imagen y el entorno del job.
   developer_members = [local.ci_deployer_member]
+}
+
+# Service account con la que Cloud Scheduler lanza el Cloud Run Job prueba.
+# Solo tiene run.invoker sobre ese job (ver invoker_members arriba).
+resource "google_service_account" "cloud_scheduler_prueba" {
+  project      = var.project_id
+  account_id   = var.cloud_scheduler_prueba_account_id
+  display_name = "Cloud Scheduler: lanza el Cloud Run Job ${var.cloud_run_prueba_name}"
+}
+
+module "cloud_scheduler_prueba" {
+  source = "./modules/cloud-scheduler"
+
+  project_id  = var.project_id
+  region      = var.region
+  name        = "${var.cloud_run_prueba_name}-trigger"
+  description = "Lanza el Cloud Run Job ${var.cloud_run_prueba_name}"
+  schedule    = var.cloud_scheduler_prueba_schedule
+  time_zone   = var.cloud_scheduler_prueba_time_zone
+  paused      = var.cloud_scheduler_prueba_paused
+
+  # API v2 de Cloud Run: ejecuta el job (module.cloud_run_prueba.id = projects/<p>/locations/<r>/jobs/<n>).
+  uri                   = "https://run.googleapis.com/v2/${module.cloud_run_prueba.id}:run"
+  service_account_email = google_service_account.cloud_scheduler_prueba.email
 }
 
 # Para actualizar el job, ci_deployer debe poder "actuar como" la SA de ejecución.

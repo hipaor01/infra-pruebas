@@ -80,7 +80,31 @@ variable "cloud_run_prueba_runtime_account_id" {
 }
 
 variable "cloud_run_prueba_invoker_members" {
-  description = "Miembros con permiso para ejecutar el Cloud Run prueba (p. ej. la SA de Cloud Scheduler)."
+  description = "Miembros adicionales con permiso para ejecutar el Cloud Run prueba (la SA del scheduler ya se añade automáticamente)."
   type        = list(string)
   default     = []
+}
+
+variable "cloud_scheduler_prueba_account_id" {
+  description = "account_id de la service account con la que Cloud Scheduler lanza el Cloud Run prueba (6-30 caracteres)."
+  type        = string
+  default     = "cloud-scheduler-prueba"
+}
+
+variable "cloud_scheduler_prueba_schedule" {
+  description = "Frecuencia (cron unix) con la que Cloud Scheduler lanza el Cloud Run prueba."
+  type        = string
+  default     = "0 8 * * 1-5"
+}
+
+variable "cloud_scheduler_prueba_time_zone" {
+  description = "Zona horaria (IANA) con la que se interpreta la frecuencia."
+  type        = string
+  default     = "Europe/Madrid"
+}
+
+variable "cloud_scheduler_prueba_paused" {
+  description = "Si es true, el scheduler job queda pausado y no lanza el Cloud Run."
+  type        = bool
+  default     = false
 }
