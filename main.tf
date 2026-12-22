@@ -65,3 +65,26 @@ module "docker_registry" {
   # El binding de IAM requiere que la service account ya exista.
   depends_on = [google_service_account.docker_writer]
 }
+
+# Service account con la que se ejecuta el Cloud Run Job. Es distinta de
+# docker_writer (identidad de CI) a propósito: sin permisos propios más allá de
+# los que se le concedan explícitamente. Quien lance el job (p. ej. Cloud
+# Scheduler) usará otra identidad, vía cloud_run_prueba_invoker_members.
+resource "google_service_account" "cloud_run_prueba_runtime" {
+  project      = var.project_id
+  account_id   = var.cloud_run_prueba_runtime_account_id
+  display_name = "Ejecución de Cloud Run prueba (${var.cloud_run_prueba_name})"
+}
+
+module "cloud_run_prueba" {
+  source = "./modules/cloud-run-job"
+
+  project_id            = var.project_id
+  region                = var.region
+  name                  = var.cloud_run_prueba_name
+  image                 = "${module.docker_registry.repository_url}/${var.cloud_run_prueba_image_name}:${var.cloud_run_prueba_image_tag}"
+  service_account_email = google_service_account.cloud_run_prueba_runtime.email
+  labels                = var.labels
+
+  invoker_members = var.cloud_run_prueba_invoker_members
+}

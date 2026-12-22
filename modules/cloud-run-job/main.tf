@@ -1,0 +1,71 @@
+# Habilita la API de Cloud Run en el proyecto
+resource "google_project_service" "run" {
+  project            = var.project_id
+  service            = "run.googleapis.com"
+  disable_on_destroy = false
+}
+
+resource "google_cloud_run_v2_job" "this" {
+  project             = var.project_id
+  location            = var.region
+  name                = var.name
+  labels              = var.labels
+  deletion_protection = var.deletion_protection
+
+  template {
+    task_count  = var.task_count
+    parallelism = var.parallelism
+
+    template {
+      service_account = var.service_account_email
+      max_retries     = var.max_retries
+      timeout         = "${var.timeout_seconds}s"
+
+      containers {
+        image   = var.image
+        command = length(var.command) > 0 ? var.command : null
+        args    = length(var.args) > 0 ? var.args : null
+
+        resources {
+          limits = {
+            cpu    = var.cpu
+            memory = var.memory
+          }
+        }
+
+        dynamic "env" {
+          for_each = var.env_vars
+          content {
+            name  = env.key
+            value = env.value
+          }
+        }
+
+        dynamic "env" {
+          for_each = var.secret_env_vars
+          content {
+            name = env.key
+            value_source {
+              secret_key_ref {
+                secret  = env.value.secret
+                version = env.value.version
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  depends_on = [google_project_service.run]
+}
+
+resource "google_cloud_run_v2_job_iam_member" "invokers" {
+  for_each = toset(var.invoker_members)
+
+  project  = var.project_id
+  location = google_cloud_run_v2_job.this.location
+  name     = google_cloud_run_v2_job.this.name
+  role     = "roles/run.invoker"
+  member   = each.value
+}

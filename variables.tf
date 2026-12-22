@@ -54,3 +54,33 @@ variable "reader_members" {
   type        = list(string)
   default     = []
 }
+
+variable "cloud_run_prueba_name" {
+  description = "Nombre del Cloud Run Job de prueba."
+  type        = string
+  default     = "prueba"
+}
+
+variable "cloud_run_prueba_image_name" {
+  description = "Nombre de la imagen (dentro del repositorio Docker) que ejecuta el job."
+  type        = string
+  default     = "prueba"
+}
+
+variable "cloud_run_prueba_image_tag" {
+  description = "Tag de la imagen que ejecuta el job."
+  type        = string
+  default     = "70f2fa7e03ec75a40b28c031b5d20ca2aa0e564c"
+}
+
+variable "cloud_run_prueba_runtime_account_id" {
+  description = "account_id de la service account con la que se ejecuta el Cloud Run prueba (6-30 caracteres)."
+  type        = string
+  default     = "cloud-run-prueba-runtime"
+}
+
+variable "cloud_run_prueba_invoker_members" {
+  description = "Miembros con permiso para ejecutar el Cloud Run prueba (p. ej. la SA de Cloud Scheduler)."
+  type        = list(string)
+  default     = []
+}
