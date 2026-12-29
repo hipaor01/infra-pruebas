@@ -123,6 +123,27 @@ module "cloud_run_prueba" {
   developer_members = [local.ci_deployer_member]
 }
 
+# Avisa por correo de los logs con severidad ERROR o superior.
+module "log_alerts" {
+  source = "./modules/log-alerts"
+
+  project_id      = var.project_id
+  email_addresses = var.alert_email_addresses
+  labels          = var.labels
+
+  alerts = {
+    "prueba-error" = {
+      display_name = "Cloud Run Job ${var.cloud_run_prueba_name}: logs con error"
+      filter = join(" AND ", [
+        "resource.type=\"cloud_run_job\"",
+        "resource.labels.job_name=\"${module.cloud_run_prueba.name}\"",
+        "resource.labels.location=\"${var.region}\"",
+        "severity>=ERROR",
+      ])
+    }
+  }
+}
+
 # Service account con la que Cloud Scheduler lanza el Cloud Run Job prueba.
 # Solo tiene run.invoker sobre ese job (ver invoker_members arriba).
 resource "google_service_account" "cloud_scheduler_prueba" {
@@ -151,6 +172,74 @@ module "cloud_scheduler_prueba" {
 # Se limita a esa SA concreta, no a todo el proyecto.
 resource "google_service_account_iam_member" "ci_deployer_acts_as_runtime" {
   service_account_id = google_service_account.cloud_run_prueba_runtime.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = local.ci_deployer_member
+}
+
+# Service account con la que se ejecutará el Cloud Run Job prueba-bd (el que
+# habla con la BD de la VPC peered). Mismo criterio que cloud_run_prueba_runtime:
+# sin más permisos que los que se le concedan explícitamente.
+resource "google_service_account" "cloud_run_prueba_bd_runtime" {
+  project      = var.project_id
+  account_id   = var.cloud_run_prueba_bd_runtime_account_id
+  display_name = "Ejecución de Cloud Run prueba-bd"
+}
+
+# Credenciales de la BD alcanzada por el peering. Solo se crea el secreto y el
+# acceso de la SA de ejecución de prueba-bd; el valor se carga a mano.
+module "db_credentials_secret" {
+  source = "./modules/secret-manager"
+
+  project_id = var.project_id
+  region     = var.region
+  secret_id  = var.db_credentials_secret_id
+  labels     = var.labels
+
+  # Se construye con valores conocidos en el plan (accessor_members es for_each).
+  accessor_members = ["serviceAccount:${var.cloud_run_prueba_bd_runtime_account_id}@${var.project_id}.iam.gserviceaccount.com"]
+
+  # El binding de IAM requiere que la service account ya exista.
+  depends_on = [google_service_account.cloud_run_prueba_bd_runtime]
+}
+
+# Cloud Run Job que accede a la BD de la VPC peered por IP privada (Direct VPC
+# egress). Lee las credenciales del secreto db_credentials_secret.
+module "cloud_run_prueba_bd" {
+  source = "./modules/cloud-run-job"
+
+  project_id            = var.project_id
+  region                = var.region
+  name                  = var.cloud_run_prueba_bd_name
+  image                 = "${module.docker_registry.repository_url}/${var.cloud_run_prueba_bd_image_name}:${var.cloud_run_prueba_bd_image_tag}"
+  service_account_email = google_service_account.cloud_run_prueba_bd_runtime.email
+  labels                = var.labels
+
+  # Solo el tráfico a rangos privados sale por la VPC (el peering con bd-vpc).
+  vpc_access = {
+    subnetwork = module.vpc.subnet_id
+    network    = module.vpc.network_id
+  }
+
+  # Credenciales de la BD desde Secret Manager. Solo se fijan al crear el job
+  # (el lifecycle del módulo ignora env después; lo gestiona el pipeline).
+  secret_env_vars = {
+    DB_CREDENTIALS = {
+      secret  = module.db_credentials_secret.secret_id
+      version = "latest"
+    }
+  }
+
+  # Cloud Run valida al crear el job que la SA puede leer el secreto, y que
+  # el secreto tiene al menos una versión (cárgala antes del primer apply).
+  depends_on = [module.db_credentials_secret]
+
+  # El pipeline de la aplicación actualiza la imagen y el entorno del job.
+  developer_members = [local.ci_deployer_member]
+}
+
+# Para actualizar el job, ci_deployer debe poder "actuar como" su SA de ejecución.
+resource "google_service_account_iam_member" "ci_deployer_acts_as_prueba_bd_runtime" {
+  service_account_id = google_service_account.cloud_run_prueba_bd_runtime.name
   role               = "roles/iam.serviceAccountUser"
   member             = local.ci_deployer_member
 }

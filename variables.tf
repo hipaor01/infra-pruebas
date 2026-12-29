@@ -109,6 +109,11 @@ variable "cloud_scheduler_prueba_paused" {
   default     = false
 }
 
+variable "alert_email_addresses" {
+  description = "Direcciones de correo que reciben los avisos de las alertas. Sin valor por defecto para no publicarlas en el repo: el pipeline las toma del secreto de GitHub ALERT_EMAIL."
+  type        = list(string)
+}
+
 variable "vpc_name" {
   description = "Nombre de la VPC custom que usará el Cloud Run (Direct VPC egress)."
   type        = string
@@ -139,4 +144,34 @@ variable "vpc_peer_networks" {
       peer_network = "https://www.googleapis.com/compute/v1/projects/ardent-strength-518511-f5/global/networks/bd-vpc"
     }
   }
+}
+
+variable "db_credentials_secret_id" {
+  description = "Nombre del secreto de Secret Manager con las credenciales de la BD de la VPC peered. El valor se carga fuera de Terraform (ver output db_credentials_add_version_command)."
+  type        = string
+  default     = "bd-credentials"
+}
+
+variable "cloud_run_prueba_bd_runtime_account_id" {
+  description = "account_id de la service account con la que se ejecuta el Cloud Run prueba-bd (6-30 caracteres)."
+  type        = string
+  default     = "cloud-run-prueba-bd-runtime"
+}
+
+variable "cloud_run_prueba_bd_name" {
+  description = "Nombre del Cloud Run Job que accede a la BD."
+  type        = string
+  default     = "prueba-bd"
+}
+
+variable "cloud_run_prueba_bd_image_name" {
+  description = "Nombre de la imagen (dentro del repositorio Docker) que ejecuta el job prueba-bd."
+  type        = string
+  default     = "prueba_bd"
+}
+
+variable "cloud_run_prueba_bd_image_tag" {
+  description = "Tag de la imagen con la que se CREA el job prueba-bd (debe existir ya en el registry). Después lo gestiona el pipeline de la aplicación; Terraform ignora cambios posteriores de la imagen."
+  type        = string
+  default     = "218f7c0a7680f4782372d123cbc606bcfa7bd67d"
 }

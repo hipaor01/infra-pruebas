@@ -10,6 +10,8 @@
 # Uso:
 #   PROJECT_ID=mi-proyecto ./scripts/bootstrap.sh
 #   PROJECT_ID=mi-proyecto ./scripts/bootstrap.sh --set-github-vars   # requiere `gh` autenticado
+#   Con --set-github-vars, si se define ALERT_EMAIL se guarda también como
+#   secreto de GitHub (destinatario de las alertas).
 #
 # Requisitos: gcloud autenticado (`gcloud auth login`) con permisos de Owner o
 # equivalentes sobre el proyecto (que ya debe existir).
@@ -78,44 +80,38 @@ log "Permisos de la service account"
 retry gcloud storage buckets add-iam-policy-binding "gs://${STATE_BUCKET}" \
   --member "serviceAccount:${SA_EMAIL}" \
   --role roles/storage.objectAdmin >/dev/null
-# Recursos gestionados por Terraform (Artifact Registry y su IAM).
+# Roles de proyecto para los recursos gestionados por Terraform.
 # Añade aquí más roles a medida que el código Terraform gestione más servicios.
-retry gcloud projects add-iam-policy-binding "$PROJECT_ID" \
-  --member "serviceAccount:${SA_EMAIL}" \
-  --role roles/artifactregistry.admin \
-  --condition=None >/dev/null
-# Necesario para que Terraform cree/gestione service accounts.
-retry gcloud projects add-iam-policy-binding "$PROJECT_ID" \
-  --member "serviceAccount:${SA_EMAIL}" \
-  --role roles/iam.serviceAccountAdmin \
-  --condition=None >/dev/null
-# Necesario para que Terraform gestione google_project_service (habilitar APIs).
-retry gcloud projects add-iam-policy-binding "$PROJECT_ID" \
-  --member "serviceAccount:${SA_EMAIL}" \
-  --role roles/serviceusage.serviceUsageAdmin \
-  --condition=None >/dev/null
-# Necesario para que Terraform cree Cloud Run Jobs y su IAM (run.jobs.create,
-# run.jobs.setIamPolicy).
-retry gcloud projects add-iam-policy-binding "$PROJECT_ID" \
-  --member "serviceAccount:${SA_EMAIL}" \
-  --role roles/run.admin \
-  --condition=None >/dev/null
-# Necesario para que Terraform cree Cloud Scheduler jobs (cloudscheduler.jobs.create).
-retry gcloud projects add-iam-policy-binding "$PROJECT_ID" \
-  --member "serviceAccount:${SA_EMAIL}" \
-  --role roles/cloudscheduler.admin \
-  --condition=None >/dev/null
-# Necesario para asignar una service account de ejecución al job (iam.serviceAccounts.actAs).
-retry gcloud projects add-iam-policy-binding "$PROJECT_ID" \
-  --member "serviceAccount:${SA_EMAIL}" \
-  --role roles/iam.serviceAccountUser \
-  --condition=None >/dev/null
-# Necesario para que Terraform cree la VPC, la subred y el peering
-# (compute.networks.*, compute.subnetworks.*, compute.networks.addPeering).
-retry gcloud projects add-iam-policy-binding "$PROJECT_ID" \
-  --member "serviceAccount:${SA_EMAIL}" \
-  --role roles/compute.networkAdmin \
-  --condition=None >/dev/null
+PIPELINE_ROLES=(
+  # Artifact Registry y su IAM.
+  roles/artifactregistry.admin
+  # Crear/gestionar service accounts.
+  roles/iam.serviceAccountAdmin
+  # google_project_service (habilitar APIs).
+  roles/serviceusage.serviceUsageAdmin
+  # Cloud Run Jobs y su IAM (run.jobs.create, run.jobs.setIamPolicy).
+  roles/run.admin
+  # Cloud Scheduler jobs (cloudscheduler.jobs.create).
+  roles/cloudscheduler.admin
+  # Asignar una service account de ejecución al job (iam.serviceAccounts.actAs).
+  roles/iam.serviceAccountUser
+  # VPC, subred y peering (compute.networks.*, compute.subnetworks.*,
+  # compute.networks.addPeering).
+  roles/compute.networkAdmin
+  # Alertas basadas en logs y sus canales de aviso (las tres son necesarias;
+  # logging.configWriter aporta logging.notificationRules.create).
+  roles/monitoring.alertPolicyEditor
+  roles/monitoring.notificationChannelEditor
+  roles/logging.configWriter
+  # Secretos de Secret Manager y su IAM (secrets.create, secrets.setIamPolicy).
+  roles/secretmanager.admin
+)
+for role in "${PIPELINE_ROLES[@]}"; do
+  retry gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+    --member "serviceAccount:${SA_EMAIL}" \
+    --role "$role" \
+    --condition=None >/dev/null
+done
 
 log "Workload Identity Pool: ${POOL_ID}"
 if ! gcloud iam workload-identity-pools describe "$POOL_ID" \
@@ -161,6 +157,9 @@ if $SET_GITHUB_VARS; then
   gh variable set GCP_WORKLOAD_IDENTITY_PROVIDER --repo "$GITHUB_REPO" --body "$WIF_PROVIDER"
   gh variable set GCP_SERVICE_ACCOUNT --repo "$GITHUB_REPO" --body "$SA_EMAIL"
   gh variable set TF_STATE_BUCKET --repo "$GITHUB_REPO" --body "$STATE_BUCKET"
+  if [[ -n "${ALERT_EMAIL:-}" ]]; then
+    printf '%s' "$ALERT_EMAIL" | gh secret set ALERT_EMAIL --repo "$GITHUB_REPO"
+  fi
 else
   log "Crea estas variables en GitHub (Settings > Secrets and variables > Actions > Variables)"
   cat <<OUT
@@ -168,6 +167,9 @@ GCP_PROJECT_ID                 = ${PROJECT_ID}
 GCP_WORKLOAD_IDENTITY_PROVIDER = ${WIF_PROVIDER}
 GCP_SERVICE_ACCOUNT            = ${SA_EMAIL}
 TF_STATE_BUCKET                = ${STATE_BUCKET}
+
+Y este secreto (pestaña Secrets):
+ALERT_EMAIL                    = <correo que recibe las alertas>
 OUT
 fi
 

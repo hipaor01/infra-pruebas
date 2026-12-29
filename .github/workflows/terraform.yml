@@ -23,6 +23,8 @@ env:
   TF_IN_AUTOMATION: "true"
   TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
   TF_VAR_workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+  # Secreto (no variable) para que Actions lo enmascare: el repo es público.
+  TF_VAR_alert_email_addresses: '["${{ secrets.ALERT_EMAIL }}"]'
 
 jobs:
   plan:
