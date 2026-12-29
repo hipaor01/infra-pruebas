@@ -27,3 +27,8 @@ output "vpc_subnet_cidr" {
   description = "CIDR de la subred del Cloud Run; úsalo como origen en el firewall del proyecto de la BD."
   value       = var.vpc_subnet_cidr
 }
+
+output "db_credentials_add_version_command" {
+  description = "Comando para cargar el valor del secreto de credenciales de la BD (fuera de Terraform)."
+  value       = module.db_credentials_secret.add_version_command
+}
