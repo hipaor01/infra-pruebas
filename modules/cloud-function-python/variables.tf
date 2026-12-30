@@ -41,7 +41,7 @@ variable "environment_variables" {
 }
 
 variable "invoker_members" {
-  description = "Miembros que pueden invocar la función por HTTP (cloudfunctions.invoker). Debe ser conocido en el plan (se usa en for_each)."
+  description = "Miembros que pueden invocar la función por HTTP (run.invoker en su servicio de Cloud Run). Debe ser conocido en el plan (se usa en for_each)."
   type        = list(string)
   default     = []
 }
