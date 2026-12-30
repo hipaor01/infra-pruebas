@@ -17,11 +17,22 @@ def lanzar_job(request):
 
     Sin cuerpo usa la fecha de hoy (zona TIMEZONE). Para reprocesar otro día:
     POST {"fecha": "YYYY-MM-DD"}.
+
+    Un cuerpo que no se entienda se rechaza: caer a la fecha de hoy lanzaría el
+    job con una fecha distinta de la pedida.
     """
-    body = request.get_json(silent=True) or {}
-    fecha = body.get("fecha") or datetime.now(TIMEZONE).date().isoformat()
+    if request.get_data():
+        # force: Cloud Scheduler envía application/octet-stream si no se indica
+        # Content-Type, y sin force el JSON se ignoraría.
+        body = request.get_json(force=True, silent=True)
+        if not isinstance(body, dict) or set(body) != {"fecha"}:
+            return {"error": 'cuerpo no válido: se espera {"fecha": "YYYY-MM-DD"} o vacío'}, 400
+        fecha = body["fecha"]
+    else:
+        fecha = datetime.now(TIMEZONE).date().isoformat()
+
     try:
-        date.fromisoformat(fecha)
+        fecha = date.fromisoformat(fecha).isoformat()
     except (TypeError, ValueError):
         return {"error": f"fecha '{fecha}' no tiene formato YYYY-MM-DD"}, 400
 
