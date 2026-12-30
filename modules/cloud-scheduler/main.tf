@@ -25,8 +25,21 @@ resource "google_cloud_scheduler_job" "this" {
     body        = var.body != null ? base64encode(var.body) : null
     headers     = var.headers
 
-    oauth_token {
-      service_account_email = var.service_account_email
+    # googleapis.com se autentica con token OAuth; una Cloud Function / Cloud Run
+    # (URL propia) exige token OIDC con la URL como audiencia.
+    dynamic "oauth_token" {
+      for_each = var.oidc_audience == null ? [1] : []
+      content {
+        service_account_email = var.service_account_email
+      }
+    }
+
+    dynamic "oidc_token" {
+      for_each = var.oidc_audience == null ? [] : [var.oidc_audience]
+      content {
+        service_account_email = var.service_account_email
+        audience              = oidc_token.value
+      }
     }
   }
 

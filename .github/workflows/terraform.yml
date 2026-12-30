@@ -3,10 +3,10 @@ name: Terraform
 on:
   pull_request:
     branches: [main]
-    paths: ["**.tf", ".github/workflows/terraform.yml"]
+    paths: ["**.tf", "functions/**", ".github/workflows/terraform.yml"]
   push:
     branches: [main]
-    paths: ["**.tf", ".github/workflows/terraform.yml"]
+    paths: ["**.tf", "functions/**", ".github/workflows/terraform.yml"]
   workflow_dispatch:
 
 # Evita ejecuciones concurrentes contra el mismo estado
@@ -69,7 +69,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: tfplan
-          path: tfplan
+          # El zip de la Cloud Function se genera en el plan y el apply lo necesita.
+          path: |
+            tfplan
+            modules/cloud-function-python/build/*.zip
           retention-days: 1
 
   apply:

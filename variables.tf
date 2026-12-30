@@ -80,15 +80,27 @@ variable "cloud_run_prueba_runtime_account_id" {
 }
 
 variable "cloud_run_prueba_invoker_members" {
-  description = "Miembros adicionales con permiso para ejecutar el Cloud Run prueba (la SA del scheduler ya se añade automáticamente)."
+  description = "Miembros adicionales con permiso para ejecutar el Cloud Run prueba (la Cloud Function lanzadora ya tiene permiso por separado)."
   type        = list(string)
   default     = []
 }
 
 variable "cloud_scheduler_prueba_account_id" {
-  description = "account_id de la service account con la que Cloud Scheduler lanza el Cloud Run prueba (6-30 caracteres)."
+  description = "account_id de la service account con la que Cloud Scheduler invoca la Cloud Function lanzadora (6-30 caracteres)."
   type        = string
   default     = "cloud-scheduler-prueba"
+}
+
+variable "cloud_function_lanzador_name" {
+  description = "Nombre de la Cloud Function que lanza el Cloud Run prueba con FECHA_PROCESO."
+  type        = string
+  default     = "lanzar-prueba"
+}
+
+variable "cloud_function_lanzador_account_id" {
+  description = "account_id de la service account de esa Cloud Function (6-30 caracteres)."
+  type        = string
+  default     = "cloud-function-lanzador"
 }
 
 variable "cloud_scheduler_prueba_schedule" {

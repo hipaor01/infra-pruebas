@@ -93,6 +93,10 @@ PIPELINE_ROLES=(
   roles/run.admin
   # Cloud Scheduler jobs (cloudscheduler.jobs.create).
   roles/cloudscheduler.admin
+  # Cloud Functions 2ª gen. y su IAM (cloudfunctions.functions.create / setIamPolicy).
+  roles/cloudfunctions.admin
+  # Bucket con el código de la función (storage.buckets.create).
+  roles/storage.admin
   # Asignar una service account de ejecución al job (iam.serviceAccounts.actAs).
   roles/iam.serviceAccountUser
   # VPC, subred y peering (compute.networks.*, compute.subnetworks.*,
