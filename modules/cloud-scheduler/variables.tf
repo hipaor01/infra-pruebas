@@ -72,6 +72,12 @@ variable "headers" {
 }
 
 variable "service_account_email" {
-  description = "Service account con la que el scheduler obtiene el token OAuth. Debe tener permiso sobre el destino (p. ej. run.invoker en el Cloud Run Job)."
+  description = "Service account con la que el scheduler obtiene el token (OAuth u OIDC). Debe tener permiso sobre el destino (p. ej. run.invoker en el Cloud Run Job)."
   type        = string
+}
+
+variable "oidc_audience" {
+  description = "Si se indica (p. ej. la URL de una Cloud Function), se usa token OIDC con esa audiencia en lugar de OAuth. null = OAuth (APIs de googleapis.com)."
+  type        = string
+  default     = null
 }

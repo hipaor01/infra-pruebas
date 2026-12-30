@@ -48,7 +48,7 @@ locals {
   # sobre writer_members, que no admite valores desconocidos hasta el apply.
   ci_deployer_member = "serviceAccount:${var.ci_deployer_account_id}@${var.project_id}.iam.gserviceaccount.com"
 
-  # Idem para la SA del scheduler (se usa en invoker_members, que es for_each).
+  # Idem para la SA del scheduler (se usa en invoker_members de la función, que es for_each).
   cloud_scheduler_prueba_member = "serviceAccount:${var.cloud_scheduler_prueba_account_id}@${var.project_id}.iam.gserviceaccount.com"
 
   # projects/<n>/locations/global/workloadIdentityPools/<pool> (sin /providers/...)
@@ -117,7 +117,8 @@ module "cloud_run_prueba" {
   service_account_email = google_service_account.cloud_run_prueba_runtime.email
   labels                = var.labels
 
-  invoker_members = concat(var.cloud_run_prueba_invoker_members, [local.cloud_scheduler_prueba_member])
+  # El scheduler ya no lanza el job directamente: lo hace la Cloud Function.
+  invoker_members = var.cloud_run_prueba_invoker_members
 
   # El pipeline de la aplicación actualiza la imagen y el entorno del job.
   developer_members = [local.ci_deployer_member]
@@ -144,12 +145,52 @@ module "log_alerts" {
   }
 }
 
-# Service account con la que Cloud Scheduler lanza el Cloud Run Job prueba.
-# Solo tiene run.invoker sobre ese job (ver invoker_members arriba).
+# Service account de la Cloud Function que lanza el Cloud Run Job prueba pasándole
+# FECHA_PROCESO. Solo tiene permisos sobre ese job.
+resource "google_service_account" "cloud_function_lanzador" {
+  project      = var.project_id
+  account_id   = var.cloud_function_lanzador_account_id
+  display_name = "Cloud Function que lanza el Cloud Run Job ${var.cloud_run_prueba_name}"
+}
+
+# Lanzar el job con overrides de entorno requiere run.jobs.runWithOverrides:
+# lo incluye run.developer, no run.invoker.
+resource "google_cloud_run_v2_job_iam_member" "lanzador_prueba" {
+  project  = var.project_id
+  location = var.region
+  name     = module.cloud_run_prueba.name
+  role     = "roles/run.developer"
+  member   = google_service_account.cloud_function_lanzador.member
+}
+
+module "cloud_function_lanzador" {
+  source = "./modules/cloud-function-python"
+
+  project_id            = var.project_id
+  region                = var.region
+  name                  = var.cloud_function_lanzador_name
+  source_dir            = "${path.root}/functions/lanzar-job"
+  entry_point           = "lanzar_job"
+  service_account_email = google_service_account.cloud_function_lanzador.email
+  labels                = var.labels
+
+  environment_variables = {
+    JOB_NAME = module.cloud_run_prueba.id
+    TIMEZONE = var.cloud_scheduler_prueba_time_zone
+  }
+
+  # Solo Cloud Scheduler puede invocarla.
+  invoker_members = [local.cloud_scheduler_prueba_member]
+
+  # El binding de invocación requiere que la SA del scheduler ya exista.
+  depends_on = [google_service_account.cloud_scheduler_prueba]
+}
+
+# Service account con la que Cloud Scheduler invoca la Cloud Function.
 resource "google_service_account" "cloud_scheduler_prueba" {
   project      = var.project_id
   account_id   = var.cloud_scheduler_prueba_account_id
-  display_name = "Cloud Scheduler: lanza el Cloud Run Job ${var.cloud_run_prueba_name}"
+  display_name = "Cloud Scheduler: invoca la Cloud Function ${var.cloud_function_lanzador_name}"
 }
 
 module "cloud_scheduler_prueba" {
@@ -158,13 +199,13 @@ module "cloud_scheduler_prueba" {
   project_id  = var.project_id
   region      = var.region
   name        = "${var.cloud_run_prueba_name}-trigger"
-  description = "Lanza el Cloud Run Job ${var.cloud_run_prueba_name}"
+  description = "Invoca la Cloud Function ${var.cloud_function_lanzador_name}, que lanza el Cloud Run Job ${var.cloud_run_prueba_name}"
   schedule    = var.cloud_scheduler_prueba_schedule
   time_zone   = var.cloud_scheduler_prueba_time_zone
   paused      = var.cloud_scheduler_prueba_paused
 
-  # API v2 de Cloud Run: ejecuta el job (module.cloud_run_prueba.id = projects/<p>/locations/<r>/jobs/<n>).
-  uri                   = "https://run.googleapis.com/v2/${module.cloud_run_prueba.id}:run"
+  uri                   = module.cloud_function_lanzador.uri
+  oidc_audience         = module.cloud_function_lanzador.uri
   service_account_email = google_service_account.cloud_scheduler_prueba.email
 }
 
