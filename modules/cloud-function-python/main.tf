@@ -68,12 +68,15 @@ resource "google_cloudfunctions2_function" "this" {
   depends_on = [google_project_service.apis]
 }
 
-resource "google_cloudfunctions2_function_iam_member" "invokers" {
+# Una función de 2ª gen. se sirve desde un servicio de Cloud Run con su mismo
+# nombre, y el permiso de invocación HTTP se comprueba en ese servicio
+# (roles/cloudfunctions.invoker sobre la función no basta: responde 403).
+resource "google_cloud_run_v2_service_iam_member" "invokers" {
   for_each = toset(var.invoker_members)
 
-  project        = var.project_id
-  location       = google_cloudfunctions2_function.this.location
-  cloud_function = google_cloudfunctions2_function.this.name
-  role           = "roles/cloudfunctions.invoker"
-  member         = each.value
+  project  = var.project_id
+  location = google_cloudfunctions2_function.this.location
+  name     = google_cloudfunctions2_function.this.name
+  role     = "roles/run.invoker"
+  member   = each.value
 }
